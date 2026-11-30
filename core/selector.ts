@@ -183,8 +183,13 @@ export interface RecallCandidate {
    *  standalone recall check has run since the last lesson. */
   lastSeen: string;
   daysStale: number;
-  streak: number; // consecutive clean recalls so far
+  streak: number; // recall level: +1 per clean, held by rusty, reset by a miss
   reviews: number; // total recall attempts — distinguishes "never quizzed" from "streak reset"
+  /** How the most recent recall went, when there has been one. */
+  lastResult?: "clean" | "rusty" | "miss";
+  /** True when `lastSeen` comes from an `applied` mark (used in a later lesson)
+   *  rather than from teaching or a recall. */
+  lastSeenApplied: boolean;
   stabilityDays: number; // the interval that streak earns
   overdueDays: number; // daysStale - stabilityDays (>= 0 for anything returned)
   offerProbability: number;
@@ -213,7 +218,7 @@ export interface RecallOptions {
  * Cold-recall warm-up candidates. A topic is eligible once it is `comfortable`
  * and past the interval its recall streak has earned; past that floor it is
  * *sampled*, so a due topic surfaces soon but not necessarily today. Most-overdue
- * first, capped at `max`. Offered, never forced — these never override the
+ * first, capped at `max`. Run by default but skippable — these never override the
  * learner's plan for the session.
  */
 export function recallCandidates(c: Curriculum, opts: RecallOptions): RecallCandidate[] {
@@ -237,7 +242,7 @@ export function recallCandidates(c: Curriculum, opts: RecallOptions): RecallCand
     const lastSeen = lastExercised(topic);
     const t1 = new Date(lastSeen + "T00:00:00Z").getTime();
     const daysStale = Math.floor((t0 - t1) / 86_400_000);
-    const { streak, reviews } = getRecall(topic);
+    const { streak, reviews, last, applied } = getRecall(topic);
     // Finished courses stretch the interval (core/lane-status.ts).
     const stability = recallInterval(lane, streak, spacing);
     const p = offerProbability(daysStale, stability);
@@ -253,6 +258,9 @@ export function recallCandidates(c: Curriculum, opts: RecallOptions): RecallCand
       daysStale,
       streak,
       reviews,
+      lastResult: last?.result,
+      lastSeenApplied: !!applied && applied === lastSeen && applied !== topic.lastTouched.date &&
+        applied !== last?.date,
       stabilityDays: stability,
       overdueDays: daysStale - stability,
       offerProbability: p,

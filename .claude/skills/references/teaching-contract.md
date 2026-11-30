@@ -35,13 +35,22 @@ mechanics.
 
 *Placement and pacing inside a lesson. How to ask and grade is `## Recall grading`.*
 
-Offer 1–3 **cold-retrieval** questions on them before the main topic — genuine "tell
-me X before I show you anything" prompts. Cold retrieval beats re-exposition: ask
-first, show after; if the profile confirms a recall preference, lean into it harder.
-Keep it to a few minutes; it's a warm-up, not a quiz block. Skip gracefully if the
-learner wants to dive in (tight sessions especially). Candidates are already paired to
-today's track and scheduled by mastery — each clean recall pushes a topic's next
-appearance much further out, so a candidate in the packet has genuinely earned its slot.
+Run the warm-up by default, before the main topic: **cold-retrieval** questions —
+genuine "tell me X before I show you anything" prompts. Cold retrieval beats
+re-exposition: ask first, show after; if the profile confirms a recall preference,
+lean into it harder. Ask at least one; on standard and deep sessions, ask every
+candidate (a bundle is one question). Keep it to a few minutes; it's a warm-up, not
+a quiz block. Skip it only if the learner says they'd rather dive in. Candidates are
+already paired to today's track and scheduled by mastery — each clean recall pushes a
+topic's next appearance much further out, so a candidate in the packet has genuinely
+earned its slot.
+
+**Using an earlier topic counts for something.** When the lesson leans on an earlier
+`comfortable` topic and the learner supplies it themselves, correctly and without you
+re-teaching it, mark it `applied` in the patch. It restarts that topic's recall clock
+but doesn't raise its level: using an idea with today's framing nearby is weaker
+evidence than retrieving it cold. Don't mark a topic you explained, one the learner
+only mentioned in passing, or one you also graded as a recall.
 
 ## Recall grading
 
@@ -58,12 +67,12 @@ not the other.
 
 **Grade every recall you ask for** — fairly, never generously; the grade directly sets
 how long until the topic resurfaces:
-- `clean` — retrieved it unaided. The streak grows and the next review moves much
-  further out.
-- `rusty` — needed a hint, or got it partly. The streak resets to the base interval;
-  the topic stays `comfortable`.
-- `miss` — it's gone. The streak resets and the topic is demoted to `shaky` for
-  re-teaching (automatic; set `state` yourself only to override that).
+- `clean` — retrieved it unaided. The recall level goes up and the next review moves
+  much further out.
+- `rusty` — needed a hint, or got it partly. The level holds: the topic comes back
+  at the same interval as last time, and stays `comfortable`.
+- `miss` — it's gone. The level resets to the base interval and the topic is demoted
+  to `shaky` for re-teaching (automatic; set `state` yourself only to override that).
 
 **Grade what the learner produced *before* you corrected them.** "Oh right, of course"
 once you've supplied the answer is a `rusty` or a `miss` — never a `clean`. The grade
@@ -276,7 +285,10 @@ Describe a confirmed pattern or preference by what to do, not by a coined label.
   because in copyright, links still owed) rather than the list itself.
 - **topicUpdates** — state changes for everything genuinely touched. Every recall
   warm-up gets a `recall: clean|rusty|miss` grade (see `## Recall grading`); topics
-  that were taught rather than recalled omit `recall`. Trim notes on now-comfortable
+  that were taught rather than recalled omit `recall`. An earlier topic the learner
+  used unaided gets `applied: true` instead (see `## Recall warm-up`), which leaves
+  its last-taught lesson alone. A topic merely mentioned in passing gets no entry,
+  or `touched: false` if you're only updating its notes. Trim notes on now-comfortable
   topics; spend words only where they help the next lesson.
 - **unit/laneUpdates** — advance pointers; flip unit state when warranted
   (`in-progress` → `core-complete` when the last core topic is done; → `complete`

@@ -19,6 +19,7 @@ import {
   kickoffMessage,
   markdownSection,
   teachingContractSection,
+  STATIC_PROMPT,
 } from "../server/prompt.js";
 import { renderTranscript, rewriteArchivedImages } from "../server/transcript.js";
 import { assetHash, extForContentType, inboundAssetFile, isBlockedHost } from "../server/assets.js";
@@ -1148,4 +1149,11 @@ test("lesson prompt documents the per-message feedback protocol", () => {
   assert.ok(systemPrompt.includes("patch.feedback.entries"), "distillation documented");
   assert.ok(systemPrompt.includes("PREFERENCE GUESSES"), "guesses convention documented");
   assert.ok(systemPrompt.includes("Preference guess:"), "working-notes prefix stated");
+});
+
+test("the teaching contract and app prompt describe the new recall rules", () => {
+  assert.match(STATIC_PROMPT, /The level holds: the topic comes back\s+at the same interval/);
+  assert.match(STATIC_PROMPT, /mark it `applied` in the patch/);
+  assert.match(STATIC_PROMPT, /"applied": true marks an earlier comfortable topic/);
+  assert.match(STATIC_PROMPT, /Ask at least one; on standard and deep sessions, ask every\s+candidate/);
 });

@@ -257,8 +257,11 @@ Patch shape (TypeScript source of truth is core/types.ts SessionPatch):
 Vocabularies: topic state = not-started | touched | comfortable | shaky; unit state =
 not-started | in-progress | core-complete | complete. "touched" defaults true and
 stamps lastTouched with this lesson. "recall" = clean | rusty | miss — set it on every
-topic that got a recall warm-up (it drives the spacing streak; miss also demotes to
-shaky unless you set state explicitly); omit it on topics that were taught.
+topic that got a recall warm-up (clean raises its recall level, rusty holds it, miss
+resets it and also demotes to shaky unless you set state explicitly); omit it on
+topics that were taught. "applied": true marks an earlier comfortable topic the
+learner used unaided without you re-teaching it — it restarts the recall clock, keeps
+the level, and leaves lastTouched alone; never together with "recall".
 
 Get the content right per the contract's "Patch content" section. App additions:
 - Use the packet's date for lesson.date.
@@ -424,7 +427,7 @@ function buildRecallPacket(
       ? `last taught ${topic.lastTouched.date} (Lesson ${topic.lastTouched.lesson})`
       : `never taught in a numbered lesson`;
     const history = r.reviews
-      ? `${r.streak} clean in a row over ${r.reviews} attempt(s)` +
+      ? `recall level ${r.streak} after ${r.reviews} attempt(s)` +
         (r.last ? `, last ${r.last.result} on ${r.last.date}` : "")
       : `never recall-checked`;
     lines.push(
