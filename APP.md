@@ -19,7 +19,11 @@ selection into the chat. The session packet carries recall warm-up candidates pa
 to that track, scheduled by mastery: a comfortable topic comes due 14 days after it was
 last touched (`TUTOR_STALE_DAYS`), and each cleanly-recalled warm-up multiplies that
 interval by 2.5 (`TUTOR_RECALL_GROWTH`, capped at a year) — so a topic you keep nailing
-goes quiet for months. Those are the defaults; `core/spacing.ts` owns the curve and
+goes quiet for months. A rusty recall holds the interval where it was rather than
+starting over; only a miss resets it. A topic you use correctly in a later lesson,
+without the tutor re-teaching it, is marked *applied*: its recall clock restarts but
+its level doesn't rise. The tutor runs the warm-up by default (at least one question,
+all the candidates on standard and deep sessions) unless you'd rather dive in. Those are the defaults; `core/spacing.ts` owns the curve and
 every number in it. Past its interval a topic is *sampled* (seeded per day, so a
 refresh doesn't reshuffle) rather than offered outright, which adds variety near the due
 date. (It has little effect on a large backlog — see
@@ -361,8 +365,7 @@ substitute for a login.
 - **A topic can be mentioned indefinitely without ever being recalled.**
   `TopicUpdate.touched` defaults true, so any `topicUpdates` entry re-stamps
   `lastTouched` and pushes the next warm-up out by a full interval — even with no
-  `recall` grade attached. A topic that keeps coming up in passing therefore keeps
-  resetting its own recall clock while its streak never moves. Quick recall is the
-  escape hatch rather than the fix: it advances the clock only via `recall.last.date`,
-  never `lastTouched`, so a check genuinely moves a topic's streak — but a lesson that
-  keeps mentioning it still resets the clock underneath.
+  `recall` grade attached. The contract now asks the tutor to mark real, unaided use
+  as `applied` (which restarts the clock without re-stamping `lastTouched`) and to
+  leave passing mentions out of `topicUpdates`, but nothing in code enforces that
+  distinction: the tutor's judgment is what keeps a mention from counting.

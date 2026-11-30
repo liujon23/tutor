@@ -14,7 +14,7 @@ import { RECALL_RESULTS, TOPIC_STATES, UNIT_STATES } from "./types.js";
 import { laneById, loadCurriculum, saveCurriculum, topicById, unitById } from "./curriculum.js";
 import { getRecall } from "./spacing.js";
 import { isLaneFinished, laneOutOfUnits, recallInterval } from "./lane-status.js";
-import { applyRecallGrade } from "./recall.js";
+import { applyApplied, applyRecallGrade } from "./recall.js";
 import { validateCurriculum } from "./validator.js";
 import { nextLessonNumber, prependEntry, renderEntry } from "./history.js";
 import { applyProfilePatchToLines, checkProfilePatch } from "./profile.js";
@@ -74,6 +74,29 @@ export function checkPatch(paths: DataPaths, patch: SessionPatch): string[] {
     if (u.state && !TOPIC_STATES.includes(u.state)) errors.push(`topicUpdate ${u.id}: bad state '${u.state}'`);
     if (u.recall && !RECALL_RESULTS.includes(u.recall)) {
       errors.push(`topicUpdate ${u.id}: bad recall '${u.recall}' (clean|rusty|miss)`);
+    }
+    if (u.applied !== undefined && typeof u.applied !== "boolean") {
+      errors.push(`topicUpdate ${u.id}: applied must be true or false`);
+    }
+    if (u.applied) {
+      if (u.recall) {
+        errors.push(
+          `topicUpdate ${u.id}: applied and recall together — a recall grade already counts; ` +
+            `drop applied`
+        );
+      }
+      // Judged against the curriculum as it stood BEFORE this lesson: applied is
+      // credit for an earlier topic, not for one this lesson taught or re-graded.
+      const before = topicById(c, u.id)?.topic;
+      if (before && before.state !== "comfortable") {
+        errors.push(
+          `topicUpdate ${u.id}: applied is only for a comfortable earlier topic (this one is ` +
+            `'${before.state}'); a topic taught this lesson is just touched`
+        );
+      }
+      if (u.state && u.state !== "comfortable") {
+        errors.push(`topicUpdate ${u.id}: applied with state '${u.state}' — use a recall grade instead`);
+      }
     }
   }
   for (const u of patch.curriculum?.unitUpdates ?? []) {
@@ -238,9 +261,10 @@ function applyCurriculumEdits(
     if (!hit) throw new Error(`topicUpdates: topic '${u.id}' does not exist`);
     if (u.state) hit.topic.state = u.state;
     if (u.notes !== undefined) hit.topic.notes = u.notes;
-    if (u.touched !== false) hit.topic.lastTouched = { date: L.date, lesson: lessonNumber };
+    if (isTouched(u)) hit.topic.lastTouched = { date: L.date, lesson: lessonNumber };
     // Shared with the standalone recall check so the streak rules can't drift.
     if (u.recall) applyRecallGrade(hit.topic, u.recall, L.date, u.state);
+    if (u.applied) applyApplied(hit.topic, L.date);
     topicLines.push(() => `topic ${u.id}: ${describeTopicUpdate(u, hit.topic, hit.lane, spacing)}`);
   }
 
@@ -313,9 +337,22 @@ function describeTopicUpdate(u: TopicUpdate, after: Topic, lane: Lane, spacing?:
       `recall ${u.recall} (streak ${streak} → next in ${Math.round(recallInterval(lane, streak, spacing))}d)`
     );
   }
+  if (u.applied) {
+    const { streak } = getRecall(after);
+    bits.push(
+      `applied (recall clock restarted at level ${streak} → next in ` +
+        `${Math.round(recallInterval(lane, streak, spacing))}d)`
+    );
+  }
   if (u.state) bits.push(`state → ${u.state}`);
   else if (u.recall === "miss") bits.push(`state → shaky`);
   if (u.notes !== undefined) bits.push(`notes replaced`);
-  if (u.touched !== false) bits.push(`touched`);
+  if (isTouched(u)) bits.push(`touched`);
   return bits.join(", ") || "no-op";
+}
+
+/** `touched` defaults true — except on an `applied` mark, whose whole point is
+ *  crediting an earlier topic without claiming this lesson re-taught it. */
+function isTouched(u: TopicUpdate): boolean {
+  return u.touched ?? !u.applied;
 }

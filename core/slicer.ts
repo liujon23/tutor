@@ -92,7 +92,7 @@ export function buildSessionPacket(paths: DataPaths, opts: PacketOptions): strin
 }
 
 function renderRecall(recall: RecallCandidate[]): string {
-  const head = `## Recall warm-up candidates (cold retrieval — offer, don't force)`;
+  const head = `## Recall warm-up candidates (cold retrieval — run by default; the learner can skip)`;
   if (!recall.length) {
     return (
       head +
@@ -101,20 +101,23 @@ function renderRecall(recall: RecallCandidate[]): string {
     );
   }
   const lines = recall.map((r) => {
-    // streak is reset to 0 by rusty/miss, so it alone can't tell "never quizzed"
-    // from "quizzed and it didn't stick" — printing the latter as the former
-    // contradicts the recall date on the same line.
-    const mastery = r.streak
-      ? `recalled cleanly ${r.streak}×`
-      : r.reviews
-        ? `last recall didn't stick (${r.reviews} attempt${r.reviews === 1 ? "" : "s"})`
-        : `not yet recalled since it was learned`;
-    // lastSeen diverges from lastTouched only after a standalone recall check;
-    // saying "last touched" then counting days from the other date would lie.
+    // A zero level alone can't tell "never quizzed" from "quizzed and it didn't
+    // stick" — printing the latter as the former contradicts the recall date on
+    // the same line. And since rusty now holds the level, a nonzero level isn't
+    // "N clean in a row": say what the last recall actually was.
+    const mastery = !r.reviews
+      ? `not yet recalled since it was learned`
+      : r.streak
+        ? `recall level ${r.streak}, last recall ${r.lastResult ?? "clean"}`
+        : `last recall didn't stick (${r.reviews} attempt${r.reviews === 1 ? "" : "s"})`;
+    // lastSeen diverges from lastTouched only after a standalone recall check or
+    // an applied mark; saying "last touched" then counting days from the other
+    // date would lie.
     const when =
       r.lastSeen === r.lastTouched
         ? `last touched ${r.lastTouched} (${r.daysStale} days ago)`
-        : `last taught ${r.lastTouched} · last recalled ${r.lastSeen} (${r.daysStale} days ago)`;
+        : `last taught ${r.lastTouched} · last ${r.lastSeenApplied ? "used in a lesson" : "recalled"} ` +
+          `${r.lastSeen} (${r.daysStale} days ago)`;
     return (
       `- ${r.name} (${r.topicId}) — ${r.laneId}/${r.unitId}, ${when} · ${mastery} · ` +
       `interval ${Math.round(r.stabilityDays)}d, ${r.overdueDays}d overdue`

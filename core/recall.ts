@@ -45,7 +45,10 @@ export function applyRecallGrade(
 ): void {
   const prev = getRecall(topic);
   topic.recall = {
-    streak: result === "clean" ? prev.streak + 1 : 0,
+    ...prev,
+    // clean climbs a level; rusty holds it (the topic comes back at the same
+    // interval, like FSRS's "Hard"); only a miss starts over.
+    streak: result === "clean" ? prev.streak + 1 : result === "rusty" ? prev.streak : 0,
     reviews: prev.reviews + 1,
     last: { date, result },
   };
@@ -55,19 +58,30 @@ export function applyRecallGrade(
 }
 
 /**
- * The last date this topic was actually exercised — taught OR recall-checked.
+ * Record that a lesson used this topic, unaided, without re-teaching it. Partial
+ * credit: the recall clock restarts from `date`, but the level and the review
+ * count stay where they were — using an idea with the tutor's framing nearby is
+ * weaker evidence than retrieving it cold. Leaves `lastTouched` alone, like a
+ * standalone recall check.
+ */
+export function applyApplied(topic: Topic, date: string): void {
+  topic.recall = { ...getRecall(topic), applied: date };
+}
+
+/**
+ * The last date this topic was actually exercised — taught, recall-checked, or
+ * used in a later lesson (`recall.applied`).
  *
  * A lesson stamps `lastTouched.date` and `recall.last.date` from the same lesson
  * date, so for anything a lesson wrote these agree and this is a no-op. They
- * diverge only for a standalone recall check, which advances the recall clock
- * without claiming the topic was re-taught.
+ * diverge for a standalone recall check and for an `applied` mark, both of which
+ * advance the recall clock without claiming the topic was re-taught.
  *
  * ISO dates compare lexically, so a string compare is the whole implementation.
  */
 export function lastExercised(t: Topic): string {
-  const taught = t.lastTouched?.date ?? "";
-  const recalled = t.recall?.last?.date ?? "";
-  return recalled > taught ? recalled : taught;
+  const dates = [t.lastTouched?.date ?? "", t.recall?.last?.date ?? "", t.recall?.applied ?? ""];
+  return dates.reduce((a, b) => (b > a ? b : a));
 }
 
 /** One graded topic. `state` overrides the automatic miss → shaky demotion. */
