@@ -39,9 +39,15 @@ export const RECALL_RESULTS: RecallResult[] = ["clean", "rusty", "miss"];
  * Absent on topics never quizzed; read it via `getRecall()`, never directly.
  */
 export interface RecallHistory {
-  streak: number; // consecutive clean recalls; reset to 0 by rusty/miss
+  /** The recall level: +1 per clean recall, unchanged by rusty, reset to 0 by a
+   *  miss. Named `streak` for history; it is no longer strictly consecutive. */
+  streak: number;
   reviews: number; // total recall attempts
   last?: { date: string; result: RecallResult };
+  /** YYYY-MM-DD the learner last used this topic, unaided, inside a later lesson
+   *  without it being re-taught (`TopicUpdate.applied`). Restarts the recall clock
+   *  but is not a recall: it changes neither `streak` nor `reviews`. */
+  applied?: string;
 }
 
 export interface Topic {
@@ -150,6 +156,11 @@ export interface TopicUpdate {
    *  hence the next interval; `miss` also demotes to `shaky` unless `state` says
    *  otherwise. Omit on topics that were taught rather than recalled. */
   recall?: RecallResult;
+  /** The lesson leaned on this earlier, comfortable topic and the learner used it
+   *  correctly without it being re-taught. Restarts the recall clock without
+   *  raising the recall level (partial credit: weaker evidence than a cold recall).
+   *  Implies `touched: false` unless `touched` is set. Not with `recall`. */
+  applied?: boolean;
 }
 
 export interface UnitUpdate {

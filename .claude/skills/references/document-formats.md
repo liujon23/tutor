@@ -71,10 +71,13 @@ Key fields (see the shipped file for a live example):
   it. A standalone recall check (below) deliberately does **not** re-stamp it.
 - **Topic.recall** (optional): spaced-recall history —
   `{streak, reviews, last?: {date, result}}` with `result` = `clean|rusty|miss`.
-  Absent until the topic's first graded recall (code reads it via `getRecall()` in
-  `core/spacing.ts`). `streak` counts consecutive clean recalls and widens the review
-  interval — each clean recall pushes the topic's next appearance further out, up to a
-  ceiling; a `rusty`/`miss` resets it. The curve and its numbers live in
+  Absent until the topic's first graded recall or `applied` mark (code reads it via
+  `getRecall()` in `core/spacing.ts`). `streak` is the recall level and widens the
+  review interval — each clean recall pushes the topic's next appearance further out,
+  up to a ceiling; a `rusty` holds the level (same interval again); a `miss` resets it
+  to 0. Optional `applied: YYYY-MM-DD` is the last date a lesson used the topic
+  unaided without re-teaching it (`topicUpdates[].applied`): it restarts the recall
+  clock but changes neither `streak` nor `reviews`. The curve and its numbers live in
   `core/spacing.ts`, which owns them: they are per-run configurable defaults, not part
   of this schema.
 
@@ -207,8 +210,13 @@ truth: `core/types.ts` (`SessionPatch`); worked example:
   curriculum?: { topicUpdates[]   — {id, state?, notes?, touched? (default true →
                                      lastTouched stamped with this lesson),
                                      recall? (clean|rusty|miss — grade for a recall
-                                     warm-up; drives the spacing streak, miss also
-                                     demotes to shaky unless state is set)},
+                                     warm-up; clean raises the recall level, rusty
+                                     holds it, miss resets it and demotes to shaky
+                                     unless state is set),
+                                     applied? (true — an earlier comfortable topic
+                                     used unaided, not re-taught: restarts the recall
+                                     clock, keeps the level; touched defaults false;
+                                     not with recall)},
                  unitUpdates[]    — {id, state?, currentTopic?, notes?},
                  laneUpdates[]    — {id, currentUnit?, direction?, nextUp?},
                  newTopics[], newUnits[] },

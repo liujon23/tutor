@@ -244,11 +244,12 @@ test("patcher: recall grades drive the streak; miss demotes unless state overrid
   });
   assert.equal(bp.state, "comfortable");
 
-  // rusty → streak resets, state stays comfortable.
+  // rusty → the level holds (same interval again), state stays comfortable.
   paths = scratchCopy();
   applySessionPatch(paths, recallPatch("rusty"));
   bp = loadCurriculum(paths.curriculum).lanes[0].units[0].coreTopics[1];
-  assert.equal(bp.recall!.streak, 0);
+  assert.equal(bp.recall!.streak, 1);
+  assert.equal(bp.recall!.reviews, 3);
   assert.equal(bp.state, "comfortable");
 
   // miss → streak resets AND the topic is demoted to shaky by default...
@@ -299,7 +300,8 @@ test("applyRecallGrade: streak rules, and miss demotes unless a state is given",
 
   const rusty = base();
   applyRecallGrade(rusty, "rusty", "2026-08-01");
-  assert.equal(rusty.recall!.streak, 0, "rusty resets the streak");
+  assert.equal(rusty.recall!.streak, 1, "rusty holds the level rather than resetting it");
+  assert.equal(rusty.recall!.reviews, 3);
   assert.equal(rusty.state, "comfortable");
 
   const miss = base();
@@ -670,21 +672,27 @@ test("the packet's recall line never contradicts itself", () => {
   assert.match(fresh, /not yet recalled since it was learned/);
   assert.ok(!fresh.includes("last recalled"), fresh);
 
-  // Graded rusty: streak resets to 0, but it HAS been recalled — and the dates
-  // now diverge, so the line must say taught-vs-recalled rather than "touched".
+  // Graded rusty: the level holds at 1, and the line must say the last recall
+  // was rusty rather than implying a clean run — and the dates now diverge, so
+  // it must say taught-vs-recalled rather than "touched".
   applyRecallCheck(paths, { date: "2026-08-01", grades: [{ topicId: bpId, result: "rusty" }] });
   const rusty = recallLine(packetFor("2026-08-20"), "Backpropagation");
   assert.match(rusty, /last taught 2026-07-10 · last recalled 2026-08-01/);
-  assert.match(rusty, /last recall didn't stick \(3 attempts\)/);
+  assert.match(rusty, /recall level 1, last recall rusty/);
   assert.ok(
     !rusty.includes("not yet recalled since it was learned"),
     `contradicts its own recall date: ${rusty}`
   );
 
-  // A clean streak still reads as mastery.
-  applyRecallCheck(paths, { date: "2026-08-21", grades: [{ topicId: bpId, result: "clean" }] });
-  const clean = recallLine(packetFor("2026-09-30"), "Backpropagation");
-  assert.match(clean, /recalled cleanly 1×/);
+  // A miss is what reads as "didn't stick".
+  applyRecallCheck(paths, { date: "2026-08-21", grades: [{ topicId: bpId, result: "miss", state: "comfortable" }] });
+  const missed = recallLine(packetFor("2026-09-30"), "Backpropagation");
+  assert.match(missed, /last recall didn't stick \(4 attempts\)/);
+
+  // A clean recall climbs back and says so.
+  applyRecallCheck(paths, { date: "2026-10-01", grades: [{ topicId: bpId, result: "clean" }] });
+  const clean = recallLine(packetFor("2026-11-30"), "Backpropagation");
+  assert.match(clean, /recall level 1, last recall clean/);
 });
 
 test("history parses and numbers correctly", () => {
@@ -1281,4 +1289,77 @@ test("validator flags malformed topic assets", () => {
   assert.ok(errs.some((e) => e.includes("asset kind 'video'")), errs.join("; "));
   assert.ok(errs.some((e) => e.includes("missing a url")), errs.join("; "));
   assert.ok(errs.some((e) => e.includes("missing a title")), errs.join("; "));
+});
+
+// --- Applied: partial recall credit for using an earlier topic in a lesson ----
+
+test("applied restarts the recall clock but keeps the level and lastTouched", () => {
+  const paths = scratchCopy();
+  const patch = structuredClone(goodPatch);
+  patch.curriculum!.topicUpdates!.push({ id: bpId, applied: true });
+  assert.deepEqual(checkPatch(paths, patch), []);
+  const res = applySessionPatch(paths, patch);
+  assert.ok(
+    res.summary.some((l) => l.startsWith(`topic ${bpId}: applied (recall clock restarted at level 1`)),
+    res.summary.join("\n")
+  );
+  assert.ok(!res.summary.some((l) => l.startsWith(`topic ${bpId}:`) && l.includes("touched")));
+
+  const bp = aiTopics(paths)[1];
+  assert.equal(bp.lastTouched!.date, "2026-07-10", "applied defaults touched to false");
+  assert.deepEqual(bp.recall, {
+    streak: 1,
+    reviews: 2,
+    last: { date: "2026-07-10", result: "clean" },
+    applied: "2026-07-01",
+  });
+  assert.equal(lastExercised(bp), "2026-07-10", "an older applied date never moves the clock back");
+
+  // A later applied mark does move it, and the packet says where the date came from.
+  const later = structuredClone(goodPatch);
+  later.lesson.date = "2026-08-01";
+  later.curriculum!.topicUpdates!.push({ id: bpId, applied: true });
+  applySessionPatch(paths, later);
+  const bp2 = aiTopics(paths)[1];
+  assert.equal(lastExercised(bp2), "2026-08-01");
+  assert.equal(bp2.recall!.streak, 1);
+  assert.equal(bp2.recall!.reviews, 2);
+
+  const packet = buildSessionPacket(paths, {
+    laneId: "ai", size: "tight", model: "opus", historyN: 1, today: "2026-10-01", spacing: TIGHT,
+  });
+  const start = packet.indexOf("## Recall warm-up candidates");
+  const line = packet.slice(start).split("\n").find((l) => l.startsWith("- Backpropagation")) ?? "";
+  assert.match(line, /last taught 2026-07-10 · last used in a lesson 2026-08-01/);
+});
+
+test("applied with an explicit touched still stamps lastTouched", () => {
+  const paths = scratchCopy();
+  const patch = structuredClone(goodPatch);
+  patch.curriculum!.topicUpdates!.push({ id: bpId, applied: true, touched: true });
+  applySessionPatch(paths, patch);
+  assert.equal(aiTopics(paths)[1].lastTouched!.date, "2026-07-01");
+});
+
+test("checkPatch refuses applied where it isn't partial credit for an earlier topic", () => {
+  const paths = scratchCopy();
+  const withUpdate = (u: NonNullable<NonNullable<SessionPatch["curriculum"]>["topicUpdates"]>[number]) => {
+    const p = structuredClone(goodPatch);
+    p.curriculum!.topicUpdates!.push(u);
+    return checkPatch(paths, p);
+  };
+  assert.ok(withUpdate({ id: bpId, applied: true, recall: "clean" }).some((e) => e.includes("applied and recall")));
+  assert.ok(withUpdate({ id: bpId, applied: true, state: "shaky" }).some((e) => e.includes("applied with state")));
+  // The loss topic is the one this lesson teaches — not yet comfortable before it.
+  const loss = structuredClone(goodPatch);
+  loss.curriculum!.topicUpdates![0].applied = true;
+  assert.ok(checkPatch(paths, loss).some((e) => e.includes("only for a comfortable earlier topic")));
+  // @ts-expect-error deliberate bad value
+  assert.ok(withUpdate({ id: bpId, applied: "yes" }).some((e) => e.includes("applied must be true or false")));
+});
+
+test("validator flags a malformed applied date", () => {
+  const c = loadCurriculum(FIXTURE.curriculum);
+  c.lanes[0].units[0].coreTopics[1].recall!.applied = "yesterday";
+  assert.ok(validateCurriculum(c).some((e) => e.includes("recall.applied")));
 });

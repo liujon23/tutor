@@ -67,6 +67,9 @@ export function validateCurriculum(c: Curriculum): string[] {
               errors.push(`topic ${t.id}: recall.${k} '${v}' must be a non-negative integer`);
             }
           }
+          if (t.recall.applied !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(t.recall.applied)) {
+            errors.push(`topic ${t.id}: recall.applied '${t.recall.applied}' is not YYYY-MM-DD`);
+          }
           if (t.recall.last) {
             if (!RECALL_RESULTS.includes(t.recall.last.result)) {
               errors.push(`topic ${t.id}: recall.last.result '${t.recall.last.result}' is not clean|rusty|miss`);

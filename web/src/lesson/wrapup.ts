@@ -96,7 +96,7 @@ export function showRecallPanel(ctx: LessonCtx, recall: RecallRecord): void {
   const ul = h("ul", { class: "wrapup-summary" });
   for (const g of recall.graded) {
     const back = g.nextInDays >= 60 ? `~${Math.round(g.nextInDays / 30)} months` : `~${g.nextInDays} days`;
-    ul.append(h("li", {}, `${g.name} — ${g.result} · streak ${g.streak} · back in ${back}`));
+    ul.append(h("li", {}, `${g.name} — ${g.result} · level ${g.streak} · back in ${back}`));
   }
   ctx.wrapup.append(ul);
   // summary carries what actually hit disk — and, on a post-write failure, the

@@ -6,7 +6,8 @@ import type { RecallHistory, SpacingConfig, Topic } from "./types.js";
 /**
  * Intervals widen exponentially with demonstrated mastery: each clean recall
  * multiplies the gap by `growth`, so nailing a topic buys a much longer silence
- * than merely having been taught it once.
+ * than merely having been taught it once. A rusty recall holds the level and a
+ * miss resets it (`applyRecallGrade` in core/recall.ts owns those rules).
  *
  *   streak 0 → 14d · 1 → 35d · 2 → 87d · 3 → 219d · 4+ → 365d (capped)
  *
