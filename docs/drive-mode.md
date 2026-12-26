@@ -1,7 +1,8 @@
 # Drive mode — two-way spoken lessons
 
 Drive mode turns the lesson screen into a hands-free, spoken lesson for a
-~30-minute car commute: the tutor talks, J answers out loud, it adapts. It is a
+~30-minute car commute: the tutor talks, J answers out loud, it adapts. ("J" is
+the author, whose drives this was built and measured on.) It is a
 **rendering mode of the existing lesson screen**, not a separate one, so a
 lesson moves freely between voice and text — start it in the car, finish it at
 a desk — with no second session.

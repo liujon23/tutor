@@ -98,6 +98,18 @@ if (!versioned && existsSync(dataRoot)) {
   }
 }
 
+// Lesson commits need a git name and email, which a fresh git install lacks.
+// Only say so; whose name to use is the learner's choice.
+function gitConfigured(key) {
+  try {
+    const cwd = existsSync(dataRoot) ? dataRoot : ROOT;
+    return execFileSync("git", ["config", key], { cwd, stdio: "pipe", encoding: "utf8" }).trim() !== "";
+  } catch {
+    return false; // unset, or git isn't installed (already reported above)
+  }
+}
+const gitIdentityOk = gitConfigured("user.name") && gitConfigured("user.email");
+
 // 4. Auth heads-up (a Claude Code login can't be verified from a plain script).
 const hasToken = Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.ANTHROPIC_API_KEY);
 
@@ -117,6 +129,11 @@ console.log("      (gitignored by this checkout, so `git pull` never touches you
 console.log("       To keep it somewhere else: npm run init-data -- --dir <path>)");
 console.log("\nNext steps:");
 if (!hasToken) console.log("  0. Save your token:      claude setup-token, then npm run set-token");
+if (!gitIdentityOk) {
+  console.log("  !. Git has no name/email yet, so lessons would save but not be committed. Run:");
+  console.log('        git config --global user.name "Your Name"');
+  console.log('        git config --global user.email "you@example.com"');
+}
 console.log("  1. Test it on this PC:   npm run serve   then open http://127.0.0.1:4321");
 console.log("  2. Reach it from phone:  open https://<pc-tailscale-name>.<tailnet>.ts.net/");
 console.log("     (one-time: expose it with `tailscale serve --bg 4321`; see SETUP.md/APP.md)");

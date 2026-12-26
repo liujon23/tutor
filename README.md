@@ -45,6 +45,12 @@ observations about how you learn. The tutor is learning your habits directly fro
 - **Spaced recall**: previously-covered topics from the day's track are occasionally quizzed
 lightly (if you want) — each clean recall pushes a topic's next quiz exponentially further out,
 and related stale topics get bundled into a single bridging question.
+- **Quick recall**: a one-question check on whatever is most overdue, for days
+when you don't have time for a lesson.
+- **Capstones**: a course ends with a lesson that works through a real case using
+what you learned across its units.
+- **Drive mode**: a hands-free spoken lesson for the car, on iPhone Safari. The tutor
+talks, you answer out loud, and you can switch back to text at any point.
 - **Session sizes** (tight / standard / deep) and per-lesson model choice, with
   a live switch if you hit your subscription's rate window.
 - **Curriculum viewer**: see a whole track at once as a flowchart of units laid
@@ -117,7 +123,8 @@ and reaching the tutor from your phone: **[SETUP.md](SETUP.md)**.
 - **[SETUP.md](SETUP.md)** — first-time setup, phone access, where your data lives
 - **[APP.md](APP.md)** — using and running the app: the lesson flow, drive mode,
   usage tracking, env knobs, the security model
-- **[DEVELOPING.md](DEVELOPING.md)** — what to restart after a change
+- **[DEVELOPING.md](DEVELOPING.md)** — what to restart after a change, and how to
+  run the tests
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — how the code fits together, with a
   guided reading order
 - **[CLI.md](CLI.md)** — running lessons in the terminal instead, and the

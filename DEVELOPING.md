@@ -25,6 +25,17 @@ changes are live. (You still start a new lesson to pick up `prompt.ts` changes.)
 Restarting mid-lesson is safe: everything a lesson needs is in its session file
 under `.app/`, and it picks up where it was on your next message.
 
+## Checking a change
+
+```bash
+npm run typecheck    # server, core, scripts and web
+npm test             # the whole suite; needs no token
+npm run build:web    # the production web build
+```
+
+CI runs the same three on every pull request. To run one test file:
+`npx tsx --test tests/core.test.ts`.
+
 ## The one-click restart
 
 `scripts/restart.mjs` fully restarts the server:

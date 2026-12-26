@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 import { DEFAULT_DATA_DIR, cleanPastedToken, resolveTutorPaths, upsertEnv } from "../scripts/lib.js";
@@ -87,4 +88,15 @@ test("cleanPastedToken undoes terminal line-wrapping and pasted wrappers", () =>
   assert.equal(cleanPastedToken('CLAUDE_CODE_OAUTH_TOKEN="sk-ant-oat01-abc"'), "sk-ant-oat01-abc");
   assert.equal(cleanPastedToken("export CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-abc"), "sk-ant-oat01-abc");
   assert.equal(cleanPastedToken("   \n"), "");
+});
+
+// If the lockfile's copy of the root manifest is stale, `npm install` rewrites
+// it during setup, and the learner's next `git pull` refuses to overwrite it.
+test("package-lock.json's root entry matches package.json, so setup leaves the checkout clean", () => {
+  const read = (f: string) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"));
+  const pkg = read("package.json");
+  const root = read("package-lock.json").packages[""];
+  for (const key of ["name", "version", "engines", "dependencies", "devDependencies"]) {
+    assert.deepEqual(root[key], pkg[key], key);
+  }
 });

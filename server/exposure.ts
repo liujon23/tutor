@@ -95,7 +95,7 @@ async function readServeConfig(): Promise<ServeConfig | null> {
 }
 
 /**
- * This machine's tailnet DNS name (e.g. "jlpc.taile1a347.ts.net"), lowercased
+ * This machine's tailnet DNS name (e.g. "my-pc.tail1234.ts.net"), lowercased
  * with the trailing dot stripped. Null when unavailable — callers must cope.
  */
 export async function tailnetHostname(): Promise<string | null> {
