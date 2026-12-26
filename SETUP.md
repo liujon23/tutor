@@ -11,11 +11,7 @@ Everything here (app lessons, course design, terminal lessons) runs on
 **Claude Code**, so you need a plan that includes it.
 
 - **Free: doesn't work.** The free plan doesn't include Claude Code.
-- **Pro: everything works.** Lessons share Pro's usage limits with the rest of
-  your Claude use. Long lessons on Opus use them up fastest, so pick a *tight*
-  lesson or Sonnet to stretch them. The app tells you when you hit the limit and
-  offers a one-tap switch to Sonnet.
-- **Max: same, with much more room.** Good if you plan to study most days.
+- **Pro or Max: everything works.**
 - **No subscription: an API key** from the [Anthropic Console](https://console.anthropic.com/),
   billed per use instead of monthly.
 
@@ -45,8 +41,9 @@ A few steps are yours, because they need you personally:
 - **Your token** ([Step 2](#step-2--auth)). It signs in through your browser, and
   it's a key to your subscription, so run those two commands yourself and don't
   paste the token into the chat.
-- **Phone access** ([Step 5](#step-5--reach-it-from-your-phone-optional)):
-  making a Tailscale account, signing in on the phone, and *Add to Home Screen*.
+- **Phone access, if you want it** ([Step 5](#step-5--reach-it-from-your-phone-optional)).
+  It needs a free Tailscale account and a computer that stays on while you study.
+  You make the account, sign in on both devices, and tap *Add to Home Screen*.
 
 Afterwards, whenever you want Claude to design a course with you, open the new
 **`tutor`** folder itself in the Code tab (not the folder above it). That's
@@ -72,7 +69,15 @@ steps below have the detail.
    message on their plan).
 6. **Start it:** `npm run serve` runs until stopped, so run it in the background.
    `http://127.0.0.1:4321/api/status` returns JSON once it's up.
-7. **Hand over day-to-day running.** Stop your server, then have the person start
+7. **Ask about phone access.** Don't skip this or decide for them. Tell the person
+   that the tutor can also run on their phone, that it needs a Tailscale account
+   (free for personal use) and the Tailscale app on both devices, and that it only
+   works while this computer is on, awake and running the tutor. Then ask if they
+   want it. If yes, guide them through
+   [Step 5](#step-5--reach-it-from-your-phone-optional) one part at a time: they
+   make the account, sign in on each device and approve links; you can run the
+   commands. If no, tell them they can add it later.
+8. **Hand over day-to-day running.** Stop your server, then have the person start
    their own with the [launcher](#keeping-it-running).
 
 Things to know:
@@ -81,8 +86,8 @@ Things to know:
   this system", call `npm.cmd` instead of changing the execution policy.
 - Learning data is in `my-data/`, its own git repository. Don't commit it to this
   one. To keep it elsewhere: `npm run init-data -- --dir <path> --yes`.
-- Set up phone access (Step 5) only if they want it, and use `tailscale serve`,
-  never `tailscale funnel`: the app has no login.
+- For phone access, use `tailscale serve`, never `tailscale funnel`: the app has no
+  login, and funnel would put it on the public internet.
 - To design a course, start a new session in the `tutor` folder itself, so the
   skills in `.claude/skills/` load.
 
@@ -119,8 +124,9 @@ Skip anything you already have. (Claude does this part for you on the easy way.)
   curl -fsSL https://claude.ai/install.sh | bash
   ```
 
-- **Optional, for phone access:** [Tailscale](https://tailscale.com/) on both
-  the PC and the phone, signed in to the same account.
+- **Only if you want the tutor on your phone:** a Tailscale account and app.
+  [Step 5](#step-5--reach-it-from-your-phone-optional) covers it; you can do it
+  later.
 
 ## Step 1 — Install and build
 
@@ -214,19 +220,45 @@ Everything (app, CLI, skills) honors `TUTOR_DATA_DIR`.
 
 ## Step 5 — Reach it from your phone (optional)
 
-With Tailscale on both devices, expose the app over HTTPS **once**:
+Skip this if you'll only study on the computer. The tutor always runs on your
+computer; your phone just connects to it. So phone access needs:
+
+- **A computer that's on.** It has to be awake and running the tutor whenever you
+  study on the phone. If it's off or asleep, the phone can't load the app.
+- **A Tailscale account.** [Tailscale](https://tailscale.com/) is a separate service
+  that privately connects your own devices, so the phone reaches your computer
+  from anywhere, not just at home. It's free for personal use.
+- **The Tailscale app on both** the computer and the phone, signed in to that same
+  account and connected.
+
+**1. Set up the computer.** Install Tailscale from
+[tailscale.com/download](https://tailscale.com/download), open it, and log in. The
+first login creates your account, using an existing one such as Google.
+
+**2. Set up the phone.** Install Tailscale from the App Store or Google Play, log in
+with the **same account**, and allow the VPN connection it asks for. Keep it
+connected whenever you use the tutor.
+
+**3. Share the tutor with your devices.** In a new terminal on the computer, run this
+**once**:
 
 ```bash
 tailscale serve --bg 4321
 ```
 
-The first time, it may print a link and wait, asking you to turn on Serve (and
-HTTPS certificates) for your tailnet. Open the link, approve, and the command
-finishes on its own.
+It may print a link and wait, asking you to turn on Serve and HTTPS certificates.
+Open the link and approve, and the command finishes on its own. The setting
+survives restarts, so you won't need to run it again.
 
-Then open `https://<your-pc-name>.<your-tailnet>.ts.net/` on the phone and use
-the browser's **Add to Home Screen** — it installs like a native app. The server
-itself only ever listens on localhost; Tailscale is what makes it reachable, and
+**4. Restart the tutor** with the launcher ([Keeping it running](#keeping-it-running)).
+It looks up its Tailscale address when it starts, so a server that was already
+running will refuse the phone.
+
+**5. Open it on the phone.** On the computer, `tailscale serve status` prints the
+address, which looks like `https://<your-pc-name>.<your-tailnet>.ts.net/`. Open it
+in the phone's browser, then use **Add to Home Screen** to install it like an app.
+
+The tutor itself only listens on your computer. Tailscale makes it reachable, and
 only to your own devices.
 
 > **`serve`, never `funnel`.** They're one word apart and they do opposite things:
@@ -284,10 +316,13 @@ enough after an update, because it doesn't install new parts. Your lessons in
 - **Saying "I want to start learning X" doesn't start a course design** — Claude
   Code has to be opened in the `tutor` folder itself, where the course-setup
   instructions live (`.claude/skills/`). Reopen it there and ask again.
-- **Phone can't connect** — Tailscale running and signed in on *both* devices?
-  Server running? `tailscale serve` set up for port 4321? Firewall allowed Node?
+- **Phone can't connect** — check in this order: the computer is on and awake; the
+  tutor is running on it (`http://127.0.0.1:4321` opens there); Tailscale is
+  connected on *both* devices with the same account; `tailscale serve status` on
+  the computer lists port 4321.
 - **"unrecognized Host"** — the server only answers to localhost and its own
-  tailnet name (it logs the list as `hosts: …` at startup). If you reach it under
+  tailnet name (it logs the list as `hosts: …` at startup). If Tailscale was set up
+  or connected after the tutor started, restart the tutor. If you reach it under
   some other name, add it: `TUTOR_ALLOWED_HOSTS=my-name.example` in `.env`.
 - **Server refuses to start, complaining about a funnel** — run
   `tailscale funnel --https=443 off`, then `tailscale serve --bg 4321`.
