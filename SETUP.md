@@ -52,6 +52,40 @@ Afterwards, whenever you want Claude to design a course with you, open the new
 **`tutor`** folder itself in the Code tab (not the folder above it). That's
 where Claude finds the tutor's course-design instructions.
 
+## For the agent doing the setup
+
+If you're an AI agent setting this up for someone, this is the whole job. The
+steps below have the detail.
+
+1. **Check the tools:** `node --version` (20.19+ or 22.12+), `git --version`,
+   `claude --version`. Install what's missing (Step 0), then use a new shell.
+2. **Check git's identity:** `git config user.name` and `git config user.email`.
+   If either is empty, ask the person what to use. Don't invent one.
+3. **Clone and build:** `git clone https://github.com/liujon23/tutor`, then
+   `npm run setup` inside it. It asks nothing and is safe to re-run.
+4. **Hand over the token step.** The person runs `claude setup-token` and
+   `npm run set-token` in their own terminal, in the `tutor` folder. Both are
+   interactive, and the token is a key to their subscription: don't run them
+   yourself, ask for the token in chat, or read `.env`.
+5. **Verify:** `npm run validate` should report three `OK` lines, and
+   `npm run echo-test` should end in `echo test PASSED` (it sends one short
+   message on their plan).
+6. **Start it:** `npm run serve` runs until stopped, so run it in the background.
+   `http://127.0.0.1:4321/api/status` returns JSON once it's up.
+7. **Hand over day-to-day running.** Stop your server, then have the person start
+   their own with the [launcher](#keeping-it-running).
+
+Things to know:
+
+- On Windows PowerShell, if `npm` fails because "running scripts is disabled on
+  this system", call `npm.cmd` instead of changing the execution policy.
+- Learning data is in `my-data/`, its own git repository. Don't commit it to this
+  one. To keep it elsewhere: `npm run init-data -- --dir <path> --yes`.
+- Set up phone access (Step 5) only if they want it, and use `tailscale serve`,
+  never `tailscale funnel`: the app has no login.
+- To design a course, start a new session in the `tutor` folder itself, so the
+  skills in `.claude/skills/` load.
+
 ## Step 0 — Install the basics
 
 Skip anything you already have. (Claude does this part for you on the easy way.)
@@ -64,6 +98,14 @@ Skip anything you already have. (Claude does this part for you on the easy way.)
   the version and tells you if yours is too old.
 - **Git**: Windows, the installer from [git-scm.com](https://git-scm.com/downloads/win),
   with every default. Mac: run `xcode-select --install` and accept.
+  Then tell git who you are, once, or your lessons won't be committed. The name
+  and email only label your own lesson history:
+
+  ```bash
+  git config --global user.name "Your Name"
+  git config --global user.email "you@example.com"
+  ```
+
 - **Claude Code's command-line tool**, which `claude setup-token` needs (the
   desktop app alone may not add it). Windows, in PowerShell:
 
@@ -113,6 +155,8 @@ sends a one-line test message to check it works. If the test passes, you're done
 
 The token is a key to your whole subscription. It lives only in `.env` on this
 machine: never in the app's pages, never committed (`.env` is gitignored).
+It lasts **one year**; when lessons start failing with an auth error, redo this
+step.
 
 No subscription? Put an API key in `.env` instead: copy `.env.example` to
 `.env`, delete the `#` in front of `ANTHROPIC_API_KEY=`, paste the key after the
@@ -203,18 +247,40 @@ The simplest way to start it: double-click `restart-tutor.cmd` (Windows) /
 `restart-tutor.command` (macOS) in the `tutor` folder, and leave that window
 open while you study. Closing the window stops the app. A server Claude started
 for you stops when that Claude session ends, so use the launcher day to day. It
-also rebuilds first, so it's the one to use after an update too (`npm run
-restart` does the same from a terminal). To put it on your Desktop, see
-**DEVELOPING.md**.
+also rebuilds the web app first (`npm run restart` does the same from a
+terminal). To put it on your Desktop, see **DEVELOPING.md**.
+
+## Updating to a new version
+
+Close the server window, then in the `tutor` folder:
+
+```bash
+git pull
+npm run setup
+```
+
+`git pull` downloads the new code; `npm run setup` installs anything new it needs
+and rebuilds the app. Then start the server again. The launcher alone isn't
+enough after an update, because it doesn't install new parts. Your lessons in
+`my-data/` aren't touched.
 
 ## Troubleshooting
 
 - **"node / npm / git / claude is not recognized" or "command not found"** —
   you just installed it, but the terminal was already open. Close it, open a new
   one, `cd` back into the `tutor` folder, and try again.
+- **"running scripts is disabled on this system" (Windows)** — PowerShell is
+  blocking npm's script. Type `npm.cmd` in place of `npm`, or use Command Prompt.
 - **"web/dist not found"** — run `npm run setup` (or `npm run build:web`) first.
 - **Auth error during a lesson** — redo Step 2 (`claude setup-token`, then
   `npm run set-token`), then restart the server.
+- **`git pull` says local changes to `package-lock.json` "would be overwritten"** —
+  setup used to modify that file. Run `git checkout package-lock.json`, then
+  `git pull` again.
+- **The wrap-up says "git commit failed"** — usually git doesn't know your name
+  and email yet; run the two `git config` commands in
+  [Step 0](#step-0--install-the-basics). The lesson itself is saved, and the next
+  lesson's commit picks it up.
 - **Saying "I want to start learning X" doesn't start a course design** — Claude
   Code has to be opened in the `tutor` folder itself, where the course-setup
   instructions live (`.claude/skills/`). Reopen it there and ask again.
