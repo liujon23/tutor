@@ -100,6 +100,9 @@ motivation to learn, maybe find a buddy to learn something together. Or sign up 
 which Claude plan you need (Pro or Max; the free plan can't run this), what to
 install first, and how to have Claude do the setup for you.
 
+**Having an agent set it up?** Point it at
+[For the agent doing the setup](SETUP.md#for-the-agent-doing-the-setup).
+
 Needs Node.js 20.19+ (or 22.12+), git, and Claude Code's `claude` command.
 
 ```bash
