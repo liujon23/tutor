@@ -26,12 +26,14 @@
 //   type "diag") and is read afterwards.
 //
 // IMPORTANT: may import only the other pure audio modules (text.ts,
-// endpoint.ts) — never anything else under web/src/. See reconcile.ts for why.
+// endpoint.ts, commands.ts) — never anything else under web/src/. See reconcile.ts for why.
 // ---------------------------------------------------------------------------
 
+import { voiceCommand } from "./commands.js";
 import { createChunker, findSigils, type Chunk, type Chunker } from "./text.js";
 import {
   DEFAULT_ENDPOINT,
+  heardText,
   initialEndpoint,
   onDone,
   onFinal,
@@ -48,6 +50,8 @@ import {
 
 export interface DriveConfig {
   endpoint: EndpointConfig;
+  /** Quiet after a voice command ("repeat that") before acting on it; more words make it an answer. */
+  commandMs: number;
   /** Ignore taps this soon after the tap target changed meaning. */
   tapGuardMs: number;
   /** Listening with no recogniser event at all for this long → restart it. */
@@ -83,6 +87,7 @@ export interface DriveConfig {
 
 export const DEFAULT_DRIVE: DriveConfig = {
   endpoint: DEFAULT_ENDPOINT,
+  commandMs: 2_000,
   tapGuardMs: 400,
   recWatchdogMs: 30_000,
   recStartTimeoutMs: 8_000,
@@ -114,6 +119,7 @@ export const LINES = {
   closed: "The tutor's session closed. It will restart with your next answer.",
   committed: "The lesson is committed.",
   listeningSoon: "Listening in a moment.",
+  nothingToRepeat: "There's nothing to repeat yet.",
 } as const;
 
 export function stillWorkingLine(seconds: number): string {
@@ -627,6 +633,25 @@ export class DriveMachine {
     void now;
   }
 
+  /**
+   * If everything heard so far is a voice command, carry it out instead of
+   * sending it. The words are dropped first, or the replay would set them
+   * aside as a half-said answer and prefix them to the next one.
+   */
+  private runCommand(now: number): boolean {
+    const heard = heardText(this.ep);
+    const command = voiceCommand(heard);
+    if (!command) return false;
+    this.diag("voice-command", { command, heard });
+    this.ep = initialEndpoint();
+    this.resumeBuffer = null;
+    this.stopListening();
+    // Asked by voice, so answered by voice: a silent no-op reads as not heard.
+    if (this.sinceUser.join("").trim()) this.again(now);
+    else this.say(LINES.nothingToRepeat, "again-empty");
+    return true;
+  }
+
   // --- lesson events ----------------------------------------------------------------------
 
   private event(ev: LessonEventIn, now: number): void {
@@ -1011,7 +1036,8 @@ export class DriveMachine {
       }
       return;
     }
-    // submit
+    // submit — unless it was said to the app, not the tutor (a Done tap gets here early)
+    if (this.runCommand(now)) return;
     const ok = this.invariant(a.text.trim() !== "", "empty-submit", a.trace);
     this.invariant(!this.turnInFlight, "submit-during-turn", { text: a.text });
     this.listening = false;
@@ -1114,7 +1140,9 @@ export class DriveMachine {
 
     if (this.mode !== "live") return;
 
-    // Endpointer clocks.
+    // Endpointer clocks. A voice command acts on a shorter one.
+    const quietFor = this.ep.phase === "hearing" && this.ep.lastActivityAt !== null ? now - this.ep.lastActivityAt : 0;
+    if (this.listening && quietFor >= this.cfg.commandMs) this.runCommand(now);
     if (this.listening) this.applyEp(onTick(this.ep, now, this.cfg.endpoint), now);
 
     // Recogniser watchdog: onresult can stop with neither onerror nor onend.

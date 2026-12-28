@@ -28,6 +28,7 @@ import {
   onTick,
   type EndpointState,
 } from "../web/src/lesson/audio/endpoint.js";
+import { voiceCommand } from "../web/src/lesson/audio/commands.js";
 import {
   DEFAULT_DRIVE,
   DriveMachine,
@@ -727,6 +728,98 @@ test("Again replays the tutor's last turn even when drive mode came on after it"
   h.at(12_000).run({ type: "again", now: h.now });
   h.finishSpeech();
   assert.deepEqual(h.spoken.slice(-1), ["Right."]);
+  assert.deepEqual(h.invariants(), []);
+});
+
+test("voice commands: only a bare request to repeat counts", () => {
+  for (const s of [
+    "repeat that",
+    "Repeat that, please.",
+    "Can you repeat that?",
+    "Sorry, could you say that again?",
+    "Sorry, I didn’t catch that. Can you repeat it?",
+    "I didn't hear that",
+    "Repeat what you just said",
+    "Can you repeat what was said?",
+    "What did you say?",
+    "um can you say that one more time",
+    "Again.",
+    "repeat that repeat that",
+  ])
+    assert.equal(voiceCommand(s), "again", s);
+  for (const s of [
+    "",
+    "um",
+    "Can you repeat that with a simpler example?",
+    "Repeat the question",
+    "Can you repeat the last part?",
+    "It would repeat that token forever",
+    "Models repeat what was said",
+    "I didn't get that",
+    "Say that again but slower",
+    "Repeat that is the failure mode",
+    "The attention weights, again",
+    "sorry",
+  ])
+    assert.equal(voiceCommand(s), null, s);
+});
+
+test("saying 'repeat that' replays the last turn and is never sent", () => {
+  const h = new Harness();
+  h.enable({ turnInFlight: true });
+  h.ev({ type: "assistant", id: "m1", text: "Which way does GPT read?" });
+  h.ev({ type: "turn_done", isError: false });
+  h.finishSpeech();
+  h.recStarted();
+  const before = h.spoken.length;
+  // Twice in a row, on an interim alone: the replay itself can be replayed.
+  for (const t of [10_000, 20_000]) {
+    h.at(t).run({ type: "rec_interim", now: h.now, text: "Repeat that" });
+    h.at(t + 1_900).tick();
+    assert.equal(h.m.snapshot.phase, "listening", "waits in case there's more");
+    h.at(t + 2_000).tick();
+    assert.equal(h.m.snapshot.phase, "speaking");
+    h.finishSpeech();
+    h.recStarted();
+  }
+  assert.deepEqual(h.spoken.slice(before), ["Which way does GPT read?", "Which way does GPT read?"]);
+  // A Done tap doesn't wait.
+  h.at(30_000).run({ type: "rec_final", now: h.now, text: "say that again" });
+  h.tap();
+  assert.equal(h.spoken.length, before + 3);
+  h.finishSpeech();
+  h.recStarted();
+  assert.deepEqual(h.submitted, []);
+  // The command's words don't leak into the answer that follows.
+  h.at(40_000).run({ type: "rec_final", now: h.now, text: "left to right" });
+  h.at(44_000).tick();
+  assert.deepEqual(h.submitted, ["left to right"]);
+  assert.deepEqual(h.invariants(), []);
+});
+
+test("a request that carries on past 'repeat that' goes to the tutor", () => {
+  const h = new Harness();
+  h.enable({ turnInFlight: false });
+  h.run({ type: "history", now: h.now, lastTurn: ["Hello."] });
+  h.finishSpeech();
+  h.recStarted();
+  h.at(10_000).run({ type: "rec_final", now: h.now, text: "can you repeat that" });
+  h.at(11_500).run({ type: "rec_final", now: h.now, text: "with a simpler example" });
+  h.at(15_500).tick();
+  assert.deepEqual(h.submitted, ["can you repeat that with a simpler example"]);
+});
+
+test("'repeat that' with nothing to repeat says so and listens again", () => {
+  const h = new Harness();
+  h.enable({ turnInFlight: false });
+  h.finishSpeech();
+  h.recStarted();
+  h.at(10_000).run({ type: "rec_final", now: h.now, text: "repeat that" });
+  h.at(12_000).tick();
+  assert.equal(h.spoken.at(-1), LINES.nothingToRepeat);
+  h.finishSpeech();
+  assert.equal(h.m.snapshot.phase, "listening");
+  assert.deepEqual(h.submitted, []);
   assert.deepEqual(h.invariants(), []);
 });
 
