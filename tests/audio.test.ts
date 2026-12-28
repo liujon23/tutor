@@ -29,6 +29,7 @@ import {
   type EndpointState,
 } from "../web/src/lesson/audio/endpoint.js";
 import {
+  DEFAULT_DRIVE,
   DriveMachine,
   LINES,
   lastTutorTurn,
@@ -379,7 +380,8 @@ test("the cap ends a long answer at its next pause, not mid-word; Done submits a
  * reaches audiostart on `recStarted()`, and a stop produces `end`.
  */
 class Harness {
-  m = new DriveMachine();
+  // No wait before the mic, so tests can listen straight after speech; it has its own test.
+  constructor(readonly m = new DriveMachine({ micAfterSpeechMs: 0 })) {}
   now = 0;
   actions: DriveAction[] = [];
   spoken: string[] = [];
@@ -486,6 +488,21 @@ test("the mic stays closed when the queue drains mid-turn (web tools)", () => {
   assert.equal(h.started(), 0, "still mid-turn until turn_done");
   h.ev({ type: "turn_done", isError: false });
   assert.equal(h.started(), 1, "turn over and queue empty: listen");
+  assert.deepEqual(h.invariants(), []);
+});
+
+test("the mic waits for the last words to finish playing before it opens", () => {
+  const h = new Harness(new DriveMachine());
+  h.enable();
+  h.finishSpeech();
+  h.ev({ type: "assistant", id: "m1", text: "What do you think?" });
+  h.ev({ type: "turn_done", isError: false });
+  h.finishSpeech();
+  const ended = h.now;
+  h.at(ended + DEFAULT_DRIVE.micAfterSpeechMs - 1).tick();
+  assert.equal(h.started(), 0, "the car may still be playing the end of the reply");
+  h.at(ended + DEFAULT_DRIVE.micAfterSpeechMs).tick();
+  assert.equal(h.started(), 1);
   assert.deepEqual(h.invariants(), []);
 });
 

@@ -128,6 +128,16 @@ const INTERIM_TAIL_CHARS = 40;
 /** Gap after a lead-in tone before speech, so the waking route clips the tone, not the words. */
 const LEAD_IN_MS = 250;
 
+/**
+ * Spoken at volume 0 ahead of the first line after a quiet spell. Since iOS 27
+ * it is speech itself that makes the phone switch audio output (the page's
+ * AudioContext is interrupted 1.2s or more into the first line of nearly every
+ * reply, never on iOS 18), so a tone can't wake the route: only a line nobody
+ * needs to hear can. About 2.5s long. Worded to make sense if a voice ignores
+ * the volume.
+ */
+const WARM_UP_LINE = "Okay. Here is the tutor's reply, coming up now.";
+
 export function probes(): Probes {
   const ua = navigator.userAgent;
   const w = window as unknown as Record<string, unknown>;
@@ -154,6 +164,8 @@ export class AudioAdapter {
   private finalsThisSession = new Set<number>();
   private capture: { resolve: (r: MicCheck) => void; startedAt: number; audioAt: number | null } | null = null;
   private current: SpeechSynthesisUtterance | null = null;
+  /** The silent warm-up line queued ahead of `current` (strong ref, like it). */
+  private warmUp: SpeechSynthesisUtterance | null = null;
   private leadInTimer: ReturnType<typeof setTimeout> | undefined;
   /** A recogniser start waiting for speech to end (see startRecognizer). */
   private deferredStart: ReturnType<typeof setTimeout> | undefined;
@@ -266,16 +278,17 @@ export class AudioAdapter {
   /**
    * Speak one utterance for the machine. `inGesture`: this call is inside a
    * tap, so speak synchronously — a lead-in delay would break the gesture
-   * chain, and iOS drops speech started outside it.
+   * chain, and iOS drops speech started outside it. `warmUp`: queue the silent
+   * WARM_UP_LINE first, so the output route has switched before the words start.
    */
-  speak(gen: number, text: string, leadIn: boolean, inGesture: boolean): void {
+  speak(gen: number, text: string, leadIn: boolean, inGesture: boolean, warmUp: boolean): void {
     clearTimeout(this.leadInTimer);
     const token = ++this.speakToken;
     const u = this.utterance(text);
     this.current = u; // strong ref until it ends
     const startedAt = now();
     u.onstart = () =>
-      this.log("tts-start", { gen, delayMs: Math.round(now() - startedAt), session: this.sessionInfo(), ac: this.ac?.state ?? null });
+      this.log("tts-start", { gen, delayMs: Math.round(now() - startedAt), warmUp, session: this.sessionInfo(), ac: this.ac?.state ?? null });
     u.onend = () => {
       if (this.current === u) this.current = null;
       this.input({ type: "utterance_end", now: now(), gen });
@@ -286,6 +299,8 @@ export class AudioAdapter {
     };
     const go = () => {
       try {
+        // Queued together, so nothing goes quiet between the two.
+        if (warmUp) speechSynthesis.speak(this.warmUpUtterance(gen));
         speechSynthesis.speak(u);
       } catch (e) {
         this.log("tts-speak-threw", { gen, error: (e as Error).message }, "anomaly");
@@ -308,10 +323,30 @@ export class AudioAdapter {
     }
   }
 
+  /** The machine doesn't track this one: its end or failure is only logged. */
+  private warmUpUtterance(gen: number): SpeechSynthesisUtterance {
+    const w = this.utterance(WARM_UP_LINE);
+    w.volume = 0;
+    this.warmUp = w;
+    let startedAt = now();
+    w.onstart = () => {
+      startedAt = now();
+      this.log("tts-warm-up-start", { gen });
+    };
+    const done = (error: string | null) => {
+      if (this.warmUp === w) this.warmUp = null;
+      this.log("tts-warm-up-end", { gen, ms: Math.round(now() - startedAt), error });
+    };
+    w.onend = () => done(null);
+    w.onerror = (e) => done((e as SpeechSynthesisErrorEvent).error ?? "unknown");
+    return w;
+  }
+
   cancelSpeech(): void {
     clearTimeout(this.leadInTimer);
     this.speakToken++;
     this.current = null;
+    this.warmUp = null;
     speechSynthesis.cancel();
   }
 

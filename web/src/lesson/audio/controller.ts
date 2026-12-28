@@ -312,7 +312,8 @@ export class DriveController implements AudioController {
     switch (a.type) {
       case "speak":
         this.diag.log("speak", { gen: a.gen, kind: a.kind, msgId: a.msgId, leadIn: a.leadIn, inTap: this.inTap, text: a.text.slice(0, 200) });
-        audioAdapter.speak(a.gen, a.text, a.leadIn, this.inTap);
+        // "Starting." and "Resuming." answer a tap: say them at once, unwarmed.
+        audioAdapter.speak(a.gen, a.text, a.leadIn, this.inTap, a.leadIn && !(this.inTap && a.kind === "system"));
         return;
       case "cancelSpeech":
         audioAdapter.cancelSpeech();

@@ -64,6 +64,15 @@ export interface DriveConfig {
   sseSilenceMs: number;
   /** Silence after which the audio route has gone to sleep and speech needs a lead-in tone. */
   leadInAfterMs: number;
+  /** Allowance in the stalled-utterance timeout for the lead-in: tone, gap and warm-up line. */
+  leadInAllowanceMs: number;
+  /**
+   * Wait between the end of speech and opening the mic. "Ended" is when Safari
+   * finished handing over the audio, not when the car finished playing it:
+   * wireless CarPlay buffers about a second, and opening the mic switches the
+   * route and drops whatever is still buffered — the reply's last words.
+   */
+  micAfterSpeechMs: number;
   /** Speaking-rate estimate for utterance timeouts. */
   wordsPerSecond: number;
   /** An utterance gets 2× its estimate plus this before it's declared stalled. */
@@ -82,6 +91,8 @@ export const DEFAULT_DRIVE: DriveConfig = {
   echoTimeoutMs: 10_000,
   sseSilenceMs: 60_000,
   leadInAfterMs: 1_500,
+  leadInAllowanceMs: 6_000,
+  micAfterSpeechMs: 1_500,
   wordsPerSecond: 2.6,
   utteranceSlackMs: 5_000,
   recBackoffMs: [1_000, 2_000, 5_000, 10_000, 30_000],
@@ -226,6 +237,7 @@ interface Speaking extends Utterance {
   gen: number;
   startedAt: number;
   estMs: number;
+  leadIn: boolean;
 }
 
 interface Track {
@@ -863,7 +875,7 @@ export class DriveMachine {
     const estMs = Math.round((words / this.cfg.wordsPerSecond) * 1000);
     const leadIn = this.lastSpeechEndAt === null || now - this.lastSpeechEndAt >= this.cfg.leadInAfterMs;
     this.invariant(this.rec === "stopped" || this.rec === "stopping", "speak-while-recognizing", { rec: this.rec });
-    this.speaking = { ...u, gen, startedAt: now, estMs };
+    this.speaking = { ...u, gen, startedAt: now, estMs, leadIn };
     this.emit({ type: "speak", gen, text: u.text, kind: u.kind, leadIn, msgId: u.msgId, md: u.md });
   }
 
@@ -882,7 +894,7 @@ export class DriveMachine {
     }
     const s = this.speaking;
     if (error) this.anomaly("utterance-error", { gen, error, text: s.text });
-    this.diag("spoken", { gen, kind: s.kind, msgId: s.msgId, estMs: s.estMs, actualMs: now - s.startedAt });
+    this.diag("spoken", { gen, kind: s.kind, msgId: s.msgId, estMs: s.estMs, actualMs: now - s.startedAt, leadIn: s.leadIn });
     this.speaking = null;
     this.lastSpeechEndAt = now;
   }
@@ -1079,7 +1091,7 @@ export class DriveMachine {
 
     // Utterance stalled: iOS's documented failure is a queue that just stops.
     if (this.speaking) {
-      const limit = this.speaking.estMs * 2 + this.cfg.utteranceSlackMs;
+      const limit = this.speaking.estMs * 2 + this.cfg.utteranceSlackMs + (this.speaking.leadIn ? this.cfg.leadInAllowanceMs : 0);
       if (now - this.speaking.startedAt > limit) {
         this.anomaly("utterance-timeout", { gen: this.speaking.gen, estMs: this.speaking.estMs, text: this.speaking.text });
         this.cancelSpeech();
@@ -1200,6 +1212,8 @@ export class DriveMachine {
       }
       return;
     }
+    // The last words may still be playing (micAfterSpeechMs): the next tick opens the mic.
+    if (this.lastSpeechEndAt !== null && now - this.lastSpeechEndAt < this.cfg.micAfterSpeechMs) return;
     // Half-duplex: the mic opens only when the queue is drained AND the turn is over.
     if (!this.turnInFlight && !this.listening && this.rec === "stopped") {
       this.startListening(now);
