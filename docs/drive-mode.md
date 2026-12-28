@@ -32,6 +32,7 @@ Rules are pure and tested; browser APIs are confined to one file.
 |---|---|
 | `web/src/lesson/audio/text.ts` | pure — markdown + LaTeX → speakable text; the streaming chunker |
 | `web/src/lesson/audio/endpoint.ts` | pure — when J has finished answering |
+| `web/src/lesson/audio/commands.ts` | pure — whether an utterance is a voice command ("repeat that") or an answer |
 | `web/src/lesson/audio/drive-state.ts` | pure — the turn-taking state machine: events, reconcile, recogniser and speech callbacks and taps in → actions out |
 | `web/src/lesson/audio/diag.ts` | pure — client diagnostics: ring buffer, counters, batches |
 | `web/src/lesson/audio/adapter.ts` | the **only** file touching `speechSynthesis`, `SpeechRecognition`, `wakeLock`, `AudioContext`, `navigator.audioSession` |
@@ -41,7 +42,7 @@ Rules are pure and tested; browser APIs are confined to one file.
 | `server/cleanup.ts` | spoken-answer cleanup (Haiku, kept warm) |
 | `server/diag.ts`, `server/drive-report.ts` | the diagnostics sink and its report |
 
-The four pure modules import only each other and are listed in the root
+The five pure modules import only each other and are listed in the root
 `tsconfig.json` `include` so `tests/audio.test.ts` can reach them (see Traps).
 Audio state hangs on `LessonCtx` as one field, `audio: AudioController | null`.
 
@@ -179,6 +180,11 @@ does.
   `assistant` events around web tools). It reads the transcript when drive mode
   starts, so it works when drive mode came on mid-lesson; from PAUSED it also
   resumes. Local replay, no model turn.
+- **"Repeat that" is Again by voice**, while LISTENING only (the mic is off the
+  rest of the time). The whole answer must be the request; anything more, or a
+  request for a piece of the turn ("repeat the question"), goes to the tutor. It
+  acts after 2s of quiet, not 4s, and a Done tap acts at once. Never sent, so no
+  model turn. Logged as `voice-command`.
 - **There is no End in the overlay**: on the first run End and ✕ read as the
   same thing. Ending is a text-mode action; a drive ends with Exit and the
   lesson stays in progress.
