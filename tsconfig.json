@@ -16,6 +16,7 @@
     "web/src/lesson/reconcile.ts",
     "web/src/curriculum/transcript-parse.ts",
     "web/src/lesson/audio/text.ts",
+    "web/src/lesson/audio/commands.ts",
     "web/src/lesson/audio/endpoint.ts",
     "web/src/lesson/audio/drive-state.ts",
     "web/src/lesson/audio/diag.ts"

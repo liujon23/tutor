@@ -189,7 +189,12 @@ the same conversation, committed the same way.
 - **Answering:** start talking after the listening tone. Pauses to think are
   fine — nothing is sent until you've said something and then gone quiet for 4s
   (7s if you stopped mid-sentence), or after ~3 minutes at your next pause. Tap
-  to send at once. A small model tidies up the transcription before the tutor
+  to send at once.
+- **To hear the last turn again,** say "repeat that" (or "say that again", "what
+  did you say?") after the listening tone: it replays, like ↺ Again, without
+  asking the tutor. While the tutor is talking the mic is off, so use the button.
+  Asking for part of it ("repeat the question") goes to the tutor as an answer.
+- **Transcription:** a small model tidies up what it heard before the tutor
   sees it; the raw recognition is kept alongside.
 - **If the phone locks or a call comes in,** drive mode pauses; one tap resumes.
   A reload reopens the lesson in drive mode, paused.

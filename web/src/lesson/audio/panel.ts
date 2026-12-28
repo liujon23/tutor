@@ -34,7 +34,7 @@ export interface PanelExtras {
 const LABELS: Record<Phase, [string, string]> = {
   off: ["", ""],
   speaking: ["SPEAKING", "tap to skip"],
-  listening: ["LISTENING", "tap when you're done"],
+  listening: ["LISTENING", "tap when you're done, or say “repeat that”"],
   waiting: ["THINKING", "tap for status"],
   paused: ["PAUSED", "tap to resume"],
   stuck: ["STUCK", "tap to retry"],
