@@ -70,13 +70,6 @@ export interface DriveConfig {
   leadInAfterMs: number;
   /** Allowance in the stalled-utterance timeout for the lead-in: tone, gap and warm-up line. */
   leadInAllowanceMs: number;
-  /**
-   * Wait between the end of speech and opening the mic. "Ended" is when Safari
-   * finished handing over the audio, not when the car finished playing it:
-   * wireless CarPlay buffers about a second, and opening the mic switches the
-   * route and drops whatever is still buffered — the reply's last words.
-   */
-  micAfterSpeechMs: number;
   /** Speaking-rate estimate for utterance timeouts. */
   wordsPerSecond: number;
   /** An utterance gets 2× its estimate plus this before it's declared stalled. */
@@ -97,7 +90,6 @@ export const DEFAULT_DRIVE: DriveConfig = {
   sseSilenceMs: 60_000,
   leadInAfterMs: 1_500,
   leadInAllowanceMs: 6_000,
-  micAfterSpeechMs: 1_500,
   wordsPerSecond: 2.6,
   utteranceSlackMs: 5_000,
   recBackoffMs: [1_000, 2_000, 5_000, 10_000, 30_000],
@@ -213,6 +205,8 @@ export type DriveAction =
       msgId?: string;
       md?: string;
     }
+  /** Speak a silent line now: nothing follows the line that just ended (utteranceEnd). */
+  | { type: "speakTail"; gen: number }
   | { type: "cancelSpeech" }
   | { type: "startRecognizer" }
   | { type: "stopRecognizer" }
@@ -922,6 +916,10 @@ export class DriveMachine {
     this.diag("spoken", { gen, kind: s.kind, msgId: s.msgId, estMs: s.estMs, actualMs: now - s.startedAt, leadIn: s.leadIn });
     this.speaking = null;
     this.lastSpeechEndAt = now;
+    // When speech runs out, the last words never reach the car; between
+    // paragraphs, where the next line follows at once, nothing is lost. So
+    // something always follows. The adapter holds the mic until it's done.
+    if (!error && this.queue.length === 0 && this.mode !== "off") this.emit({ type: "speakTail", gen });
   }
 
   // --- recogniser --------------------------------------------------------------------------
@@ -1240,8 +1238,6 @@ export class DriveMachine {
       }
       return;
     }
-    // The last words may still be playing (micAfterSpeechMs): the next tick opens the mic.
-    if (this.lastSpeechEndAt !== null && now - this.lastSpeechEndAt < this.cfg.micAfterSpeechMs) return;
     // Half-duplex: the mic opens only when the queue is drained AND the turn is over.
     if (!this.turnInFlight && !this.listening && this.rec === "stopped") {
       this.startListening(now);

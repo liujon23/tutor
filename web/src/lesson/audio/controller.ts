@@ -315,6 +315,9 @@ export class DriveController implements AudioController {
         // "Starting." and "Resuming." answer a tap: say them at once, unwarmed.
         audioAdapter.speak(a.gen, a.text, a.leadIn, this.inTap, a.leadIn && !(this.inTap && a.kind === "system"));
         return;
+      case "speakTail":
+        audioAdapter.speakTail(a.gen);
+        return;
       case "cancelSpeech":
         audioAdapter.cancelSpeech();
         return;
