@@ -68,6 +68,8 @@ export interface DriveConfig {
   sseSilenceMs: number;
   /** Silence after which the audio route has gone to sleep and speech needs a lead-in tone. */
   leadInAfterMs: number;
+  /** Allowance in the stalled-utterance timeout for the lead-in: tone, gap and warm-up line. */
+  leadInAllowanceMs: number;
   /** Speaking-rate estimate for utterance timeouts. */
   wordsPerSecond: number;
   /** An utterance gets 2× its estimate plus this before it's declared stalled. */
@@ -87,6 +89,7 @@ export const DEFAULT_DRIVE: DriveConfig = {
   echoTimeoutMs: 10_000,
   sseSilenceMs: 60_000,
   leadInAfterMs: 1_500,
+  leadInAllowanceMs: 6_000,
   wordsPerSecond: 2.6,
   utteranceSlackMs: 5_000,
   recBackoffMs: [1_000, 2_000, 5_000, 10_000, 30_000],
@@ -202,6 +205,8 @@ export type DriveAction =
       msgId?: string;
       md?: string;
     }
+  /** Speak a silent line now: nothing follows the line that just ended (utteranceEnd). */
+  | { type: "speakTail"; gen: number }
   | { type: "cancelSpeech" }
   | { type: "startRecognizer" }
   | { type: "stopRecognizer" }
@@ -232,6 +237,7 @@ interface Speaking extends Utterance {
   gen: number;
   startedAt: number;
   estMs: number;
+  leadIn: boolean;
 }
 
 interface Track {
@@ -888,7 +894,7 @@ export class DriveMachine {
     const estMs = Math.round((words / this.cfg.wordsPerSecond) * 1000);
     const leadIn = this.lastSpeechEndAt === null || now - this.lastSpeechEndAt >= this.cfg.leadInAfterMs;
     this.invariant(this.rec === "stopped" || this.rec === "stopping", "speak-while-recognizing", { rec: this.rec });
-    this.speaking = { ...u, gen, startedAt: now, estMs };
+    this.speaking = { ...u, gen, startedAt: now, estMs, leadIn };
     this.emit({ type: "speak", gen, text: u.text, kind: u.kind, leadIn, msgId: u.msgId, md: u.md });
   }
 
@@ -907,9 +913,13 @@ export class DriveMachine {
     }
     const s = this.speaking;
     if (error) this.anomaly("utterance-error", { gen, error, text: s.text });
-    this.diag("spoken", { gen, kind: s.kind, msgId: s.msgId, estMs: s.estMs, actualMs: now - s.startedAt });
+    this.diag("spoken", { gen, kind: s.kind, msgId: s.msgId, estMs: s.estMs, actualMs: now - s.startedAt, leadIn: s.leadIn });
     this.speaking = null;
     this.lastSpeechEndAt = now;
+    // When speech runs out, the last words never reach the car; between
+    // paragraphs, where the next line follows at once, nothing is lost. So
+    // something always follows. The adapter holds the mic until it's done.
+    if (!error && this.queue.length === 0 && this.mode !== "off") this.emit({ type: "speakTail", gen });
   }
 
   // --- recogniser --------------------------------------------------------------------------
@@ -1105,7 +1115,7 @@ export class DriveMachine {
 
     // Utterance stalled: iOS's documented failure is a queue that just stops.
     if (this.speaking) {
-      const limit = this.speaking.estMs * 2 + this.cfg.utteranceSlackMs;
+      const limit = this.speaking.estMs * 2 + this.cfg.utteranceSlackMs + (this.speaking.leadIn ? this.cfg.leadInAllowanceMs : 0);
       if (now - this.speaking.startedAt > limit) {
         this.anomaly("utterance-timeout", { gen: this.speaking.gen, estMs: this.speaking.estMs, text: this.speaking.text });
         this.cancelSpeech();

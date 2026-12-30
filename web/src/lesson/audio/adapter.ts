@@ -128,6 +128,20 @@ const INTERIM_TAIL_CHARS = 40;
 /** Gap after a lead-in tone before speech, so the waking route clips the tone, not the words. */
 const LEAD_IN_MS = 250;
 
+/**
+ * Spoken at volume 0 ahead of the first line after a quiet spell. Since iOS 27
+ * it is speech itself that makes the phone switch audio output (the page's
+ * AudioContext is interrupted 1.2s or more into the first line of nearly every
+ * reply, never on iOS 18), so a tone can't wake the route: only a line nobody
+ * needs to hear can. The switch came ~1.1s in (2026-12-29); a 47-character line
+ * took ~4.5s, so this is sized for ~2.5s. Worded to make sense if a voice
+ * ignores the volume, which Samantha doesn't.
+ */
+const WARM_UP_LINE = "Okay. Here is the reply.";
+
+/** Spoken at volume 0 straight after the last line, so that this is what gets cut off (see speakTail). */
+const TAIL_LINE = "Okay. Go ahead.";
+
 export function probes(): Probes {
   const ua = navigator.userAgent;
   const w = window as unknown as Record<string, unknown>;
@@ -154,6 +168,8 @@ export class AudioAdapter {
   private finalsThisSession = new Set<number>();
   private capture: { resolve: (r: MicCheck) => void; startedAt: number; audioAt: number | null } | null = null;
   private current: SpeechSynthesisUtterance | null = null;
+  /** Silent lines queued around `current` (strong refs, like it). */
+  private silent = new Set<SpeechSynthesisUtterance>();
   private leadInTimer: ReturnType<typeof setTimeout> | undefined;
   /** A recogniser start waiting for speech to end (see startRecognizer). */
   private deferredStart: ReturnType<typeof setTimeout> | undefined;
@@ -266,16 +282,17 @@ export class AudioAdapter {
   /**
    * Speak one utterance for the machine. `inGesture`: this call is inside a
    * tap, so speak synchronously — a lead-in delay would break the gesture
-   * chain, and iOS drops speech started outside it.
+   * chain, and iOS drops speech started outside it. `warmUp`: queue the silent
+   * WARM_UP_LINE first, so the output route has switched before the words start.
    */
-  speak(gen: number, text: string, leadIn: boolean, inGesture: boolean): void {
+  speak(gen: number, text: string, leadIn: boolean, inGesture: boolean, warmUp: boolean): void {
     clearTimeout(this.leadInTimer);
     const token = ++this.speakToken;
     const u = this.utterance(text);
     this.current = u; // strong ref until it ends
     const startedAt = now();
     u.onstart = () =>
-      this.log("tts-start", { gen, delayMs: Math.round(now() - startedAt), session: this.sessionInfo(), ac: this.ac?.state ?? null });
+      this.log("tts-start", { gen, delayMs: Math.round(now() - startedAt), warmUp, session: this.sessionInfo(), ac: this.ac?.state ?? null });
     u.onend = () => {
       if (this.current === u) this.current = null;
       this.input({ type: "utterance_end", now: now(), gen });
@@ -286,6 +303,8 @@ export class AudioAdapter {
     };
     const go = () => {
       try {
+        // Queued together, so nothing goes quiet between the two.
+        if (warmUp) speechSynthesis.speak(this.silentLine("warm-up", WARM_UP_LINE, gen));
         speechSynthesis.speak(u);
       } catch (e) {
         this.log("tts-speak-threw", { gen, error: (e as Error).message }, "anomaly");
@@ -308,10 +327,45 @@ export class AudioAdapter {
     }
   }
 
+  /**
+   * Follow the line that just ended with a silent one. J lost the last words of
+   * each reply on wired CarPlay even with the mic opened 1.5s later, and never
+   * between paragraphs: the sound still buffered is dropped when speech runs
+   * out. Must run synchronously in that line's onend, as a next paragraph does.
+   * startRecognizer waits for it, like any speech.
+   */
+  speakTail(gen: number): void {
+    try {
+      speechSynthesis.speak(this.silentLine("tail", TAIL_LINE, gen));
+    } catch (e) {
+      this.log("tts-speak-threw", { gen, silent: "tail", error: (e as Error).message }, "anomaly");
+    }
+  }
+
+  /** The machine doesn't track these: their end or failure is only logged. */
+  private silentLine(kind: "warm-up" | "tail", text: string, gen: number): SpeechSynthesisUtterance {
+    const s = this.utterance(text);
+    s.volume = 0;
+    this.silent.add(s);
+    let startedAt = now();
+    s.onstart = () => {
+      startedAt = now();
+      this.log(`tts-${kind}-start`, { gen });
+    };
+    const done = (error: string | null) => {
+      this.silent.delete(s);
+      this.log(`tts-${kind}-end`, { gen, ms: Math.round(now() - startedAt), error });
+    };
+    s.onend = () => done(null);
+    s.onerror = (e) => done((e as SpeechSynthesisErrorEvent).error ?? "unknown");
+    return s;
+  }
+
   cancelSpeech(): void {
     clearTimeout(this.leadInTimer);
     this.speakToken++;
     this.current = null;
+    this.silent.clear();
     speechSynthesis.cancel();
   }
 

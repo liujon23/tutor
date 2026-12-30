@@ -140,6 +140,21 @@ restarts it and the endpointer keeps accumulating one answer.
   flight. With tones off, "Okay." / "Still working." are spoken and the
   listening cue is silent. iOS suspends an idle `AudioContext` ~8s after its
   last sound, so a tone resumes it first (≤500ms) and speech waits for the tone.
+- **A silent warm-up line goes ahead of the first line after a quiet spell**
+  (after the lead-in tone; not before "Starting." or "Resuming."). J lost the
+  first few words of each reply on CarPlay (December 2026). Since iOS 27.2 the
+  phone switches its audio output when *speech* starts: the `AudioContext` was
+  interrupted 1.2s or more into the first line of 19 of 21 replies, against 0
+  of 156 on iOS 18.7, so a tone can't wake the route. A line at volume 0 is
+  queued in front, and is what gets clipped instead; J confirmed it on a drive.
+  That line ran ~4.5s with the switch ~1.1s in, so it was cut to about half.
+- **A silent line follows the last one too** (`speakTail`, whenever the queue
+  runs dry). J lost the last few words of each reply on wired CarPlay, never
+  between paragraphs, where the next line is queued within 1ms: what is still
+  buffered seems to be dropped when speech runs out. It isn't the mic: opening
+  it 1.5s later changed nothing. The mic waits for this line, since
+  `startRecognizer` waits for any speech. Inferred, as the log can't hear
+  clipping; `tts-warm-up-*` and `tts-tail-*` record both lines' timing.
 - **The audio session type is never set.** `"play-and-record"` made the
   speaker quieter and switched the car's Bluetooth source. `"playback"` while
   speaking (a setting, on by default until November 2026) made speech silent

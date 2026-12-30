@@ -389,7 +389,8 @@ export function analyzeDrive(sessions: DiagSession[]): DriveAnalysis {
         case "spoken": {
           const est = num(d.estMs);
           const actual = num(d.actualMs);
-          if (est && actual !== undefined) estimatePct.push((100 * actual) / est);
+          // A led-in line's time includes the tone and the silent warm-up line.
+          if (est && actual !== undefined && d.leadIn !== true) estimatePct.push((100 * actual) / est);
           break;
         }
         case "utterance-error":

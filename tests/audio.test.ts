@@ -490,6 +490,22 @@ test("the mic stays closed when the queue drains mid-turn (web tools)", () => {
   assert.deepEqual(h.invariants(), []);
 });
 
+test("a silent line follows the last words, before the mic is asked for, and never splits paragraphs", () => {
+  const h = new Harness();
+  h.enable();
+  h.finishSpeech();
+  h.actions = [];
+  const text = `${LONG_PARA}\n\n${LONG_PARA}\n\nWhat do you think?`;
+  h.ev({ type: "assistant", id: "m1", text });
+  h.ev({ type: "turn_done", isError: false });
+  h.finishSpeech();
+  const order = h.actions.map((a) => a.type).filter((t) => t === "speak" || t === "speakTail" || t === "startRecognizer");
+  const lines = order.filter((t) => t === "speak").length;
+  assert.ok(lines > 1);
+  assert.deepEqual(order, [...Array(lines).fill("speak"), "speakTail", "startRecognizer"]);
+  assert.deepEqual(h.invariants(), []);
+});
+
 test("consecutive messages in a turn are spoken separately, never run together", () => {
   const h = new Harness();
   h.enable();
