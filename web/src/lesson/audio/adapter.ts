@@ -342,8 +342,22 @@ export class AudioAdapter {
     }
   }
 
+  /**
+   * A silent line while the tutor thinks. The switch back from the mic took
+   * 1-1.6s in 25 of 35 replies but 7-11.7s in 6, for no reason the log shows,
+   * and never happened without mic use since the last speech. A reply that
+   * arrives early queues behind this line, no later than it would have been.
+   */
+  warmUpEarly(): void {
+    try {
+      speechSynthesis.speak(this.silentLine("early-warm-up", WARM_UP_LINE, null));
+    } catch (e) {
+      this.log("tts-speak-threw", { silent: "early-warm-up", error: (e as Error).message }, "anomaly");
+    }
+  }
+
   /** The machine doesn't track these: their end or failure is only logged. */
-  private silentLine(kind: "warm-up" | "tail", text: string, gen: number): SpeechSynthesisUtterance {
+  private silentLine(kind: "warm-up" | "early-warm-up" | "tail", text: string, gen: number | null): SpeechSynthesisUtterance {
     const s = this.utterance(text);
     s.volume = 0;
     this.silent.add(s);

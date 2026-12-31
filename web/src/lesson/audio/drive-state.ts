@@ -68,8 +68,13 @@ export interface DriveConfig {
   sseSilenceMs: number;
   /** Silence after which the audio route has gone to sleep and speech needs a lead-in tone. */
   leadInAfterMs: number;
-  /** Allowance in the stalled-utterance timeout for the lead-in: tone, gap and warm-up line. */
+  /**
+   * Allowance in the stalled-utterance timeout for the lead-in: tone, gap and
+   * warm-up line, which has stretched to 11s while the phone switched its audio.
+   */
   leadInAllowanceMs: number;
+  /** After an answer is sent, wait this long (the turn-start tone) before the early warm-up. */
+  earlyWarmUpDelayMs: number;
   /** Speaking-rate estimate for utterance timeouts. */
   wordsPerSecond: number;
   /** An utterance gets 2× its estimate plus this before it's declared stalled. */
@@ -89,7 +94,8 @@ export const DEFAULT_DRIVE: DriveConfig = {
   echoTimeoutMs: 10_000,
   sseSilenceMs: 60_000,
   leadInAfterMs: 1_500,
-  leadInAllowanceMs: 6_000,
+  leadInAllowanceMs: 15_000,
+  earlyWarmUpDelayMs: 500,
   wordsPerSecond: 2.6,
   utteranceSlackMs: 5_000,
   recBackoffMs: [1_000, 2_000, 5_000, 10_000, 30_000],
@@ -207,6 +213,8 @@ export type DriveAction =
     }
   /** Speak a silent line now: nothing follows the line that just ended (utteranceEnd). */
   | { type: "speakTail"; gen: number }
+  /** Speak a silent line while the tutor thinks, so the audio switch is over before the reply. */
+  | { type: "warmUpEarly" }
   | { type: "cancelSpeech" }
   | { type: "startRecognizer" }
   | { type: "stopRecognizer" }
@@ -290,6 +298,8 @@ export class DriveMachine {
   private speaking: Speaking | null = null;
   private gen = 0;
   private lastSpeechEndAt: number | null = null;
+  /** An answer went out and the early warm-up hasn't been spoken yet. */
+  private earlyWarmUpDue = false;
 
   // Streaming bookkeeping
   private tracks = new Map<string, Track>();
@@ -824,6 +834,7 @@ export class DriveMachine {
       this.diag("turn-end", { why, ms: this.turnStartedAt === null ? null : now - this.turnStartedAt });
     }
     this.turnInFlight = false;
+    this.earlyWarmUpDue = false;
     this.turnStartedAt = null;
     this.lastStillWorkingAt = null;
     this.kickedThisTurn = false;
@@ -890,6 +901,7 @@ export class DriveMachine {
 
   private startUtterance(u: Utterance, now: number): void {
     const gen = ++this.gen;
+    this.earlyWarmUpDue = false; // real speech makes the switch itself
     const words = u.text.split(/\s+/).filter(Boolean).length;
     const estMs = Math.round((words / this.cfg.wordsPerSecond) * 1000);
     const leadIn = this.lastSpeechEndAt === null || now - this.lastSpeechEndAt >= this.cfg.leadInAfterMs;
@@ -1053,6 +1065,7 @@ export class DriveMachine {
     this.turnStartedAt = now;
     this.lastProgressAt = now;
     this.lastStillWorkingAt = null;
+    this.earlyWarmUpDue = true;
   }
 
   private sendResult(ok: boolean, error: string | undefined, now: number): void {
@@ -1227,6 +1240,13 @@ export class DriveMachine {
       return;
     }
     if (this.mode !== "live" || this.speaking) return;
+    // Using the mic makes the phone switch its audio back at the next speech,
+    // which can take 10s. Do it now, while the tutor thinks. Never with the
+    // mic still open: Safari then refuses it for the rest of the page.
+    if (this.earlyWarmUpDue && this.turnInFlight && this.rec === "stopped" && now - (this.turnStartedAt ?? now) >= this.cfg.earlyWarmUpDelayMs) {
+      this.earlyWarmUpDue = false;
+      this.emit({ type: "warmUpEarly" });
+    }
     // Done: committed, turn over, nothing left to say.
     if (this.committed && !this.turnInFlight) {
       if (!this.finishedSent) {

@@ -30,6 +30,7 @@ import {
 } from "../web/src/lesson/audio/endpoint.js";
 import { voiceCommand } from "../web/src/lesson/audio/commands.js";
 import {
+  DEFAULT_DRIVE,
   DriveMachine,
   LINES,
   lastTutorTurn,
@@ -503,6 +504,36 @@ test("a silent line follows the last words, before the mic is asked for, and nev
   const lines = order.filter((t) => t === "speak").length;
   assert.ok(lines > 1);
   assert.deepEqual(order, [...Array(lines).fill("speak"), "speakTail", "startRecognizer"]);
+  assert.deepEqual(h.invariants(), []);
+});
+
+test("a silent line warms the audio up after an answer: once, with the mic closed, and not once a reply is speaking", () => {
+  const h = new Harness();
+  const warmUps = () => h.actions.filter((a) => a.type === "warmUpEarly").length;
+  const answer = () => {
+    h.recStarted();
+    h.run({ type: "rec_final", now: h.now, text: "My answer." });
+    h.tap();
+  };
+  h.enable({ turnInFlight: false });
+  h.finishSpeech();
+  h.at(1_000);
+  answer();
+  assert.deepEqual(h.submitted, ["My answer."]);
+  assert.equal(warmUps(), 0, "the turn-start tone plays first");
+  h.at(1_000 + DEFAULT_DRIVE.earlyWarmUpDelayMs).tick();
+  h.at(5_000).tick();
+  assert.equal(warmUps(), 1);
+  h.ev({ type: "assistant", id: "m1", text: "Good. And then?" });
+  h.ev({ type: "turn_done", isError: false });
+  h.finishSpeech();
+
+  h.at(10_000);
+  answer();
+  h.ev({ type: "assistant", id: "m2", text: "A reply before the warm-up was due." });
+  h.finishSpeech();
+  h.at(15_000).tick();
+  assert.equal(warmUps(), 1);
   assert.deepEqual(h.invariants(), []);
 });
 
