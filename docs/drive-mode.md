@@ -148,6 +148,12 @@ restarts it and the endpointer keeps accumulating one answer.
   of 156 on iOS 18.7, so a tone can't wake the route. A line at volume 0 is
   queued in front, and is what gets clipped instead; J confirmed it on a drive.
   That line ran ~4.5s with the switch ~1.1s in, so it was cut to about half.
+- **The same silent line is also spoken right after an answer is sent**
+  (`warmUpEarly`, once the mic has closed). The phone switches its audio at the
+  first speech after mic use: 1-1.6s in 25 of 35 replies on iOS 27.2, but
+  7-11.7s in 6, heard as a long silence before the reply. No cause showed in
+  the log, so the switch is moved into the wait for the reply. Untested: whether
+  a "still working" tone switches it back. The line before the reply stays.
 - **A silent line follows the last one too** (`speakTail`, whenever the queue
   runs dry). J lost the last few words of each reply on wired CarPlay, never
   between paragraphs, where the next line is queued within 1ms: what is still
